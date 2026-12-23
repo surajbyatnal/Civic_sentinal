@@ -303,6 +303,7 @@ async function analyzeImage() {
   statusEl.textContent = '🧠 Analyzing image only…';
   const form = new FormData();
   form.append('image', imageBlob, 'issue.jpg');
+  form.append('address', document.getElementById('address').value.trim());
 
   try {
     const res = await apiFetch('/api/analyze', { method: 'POST', body: form });
@@ -378,7 +379,7 @@ function renderAiResult(data) {
     <div class="ai-result">
       <h4>🤖 AI Detection Result ${data.ai_mode === 'demo' ? '(demo-mode detector)' : '(YOLOv11)'}</h4>
       <p style="margin:4px 0;"><b>Issue:</b> ${data.issue_type.toUpperCase()} &nbsp; <b>Confidence:</b> ${data.confidence}% &nbsp; ${severityBadge(data.severity)}</p>
-      ${measures.length ? `<div style="margin-top:10px;"><b>AI-recommended measures:</b><ul style="margin:6px 0 0 18px;">${measures.map(measure => `<li>${measure}</li>`).join('')}</ul></div>` : ''}
+      ${measures.length ? `<div style="margin-top:10px;"><b>${data.measure_source === 'gemini' ? 'Gemini' : 'AI'}-recommended measures:</b><ul style="margin:6px 0 0 18px;">${measures.map(measure => `<li>${measure}</li>`).join('')}</ul></div>` : ''}
       ${data.id ? `<p style="margin:4px 0; font-size:0.8rem; color:#90a4b7;">Complaint ID: ${data.id} • Dept: ${data.assigned_department}</p>` : '<p style="margin:4px 0; font-size:0.8rem; color:#90a4b7;">Preview only — no complaint has been submitted.</p>'}
     </div>`;
 }
@@ -425,7 +426,7 @@ function openDetail(c) {
         <p><b>Status:</b> ${statusBadge(c.status)} &nbsp; <b>Dept:</b> ${c.assigned_department || '—'}</p>
         <p><b>Location:</b> ${c.latitude.toFixed(5)}, ${c.longitude.toFixed(5)} ${c.address ? '— ' + c.address : ''}</p>
         <p><b>Filed:</b> ${new Date(c.created_at).toLocaleString()}</p>
-        ${Array.isArray(c.recommended_measures) && c.recommended_measures.length ? `<p><b>AI-recommended measures:</b></p><ul style="margin-top:4px;">${c.recommended_measures.map(measure => `<li>${measure}</li>`).join('')}</ul>` : ''}
+        ${Array.isArray(c.recommended_measures) && c.recommended_measures.length ? `<p><b>${c.measure_source === 'gemini' ? 'Gemini' : 'AI'}-recommended measures:</b></p><ul style="margin-top:4px;">${c.recommended_measures.map(measure => `<li>${measure}</li>`).join('')}</ul>` : ''}
         ${c.admin_remarks ? `<p><b>Admin remarks:</b> ${c.admin_remarks}</p>` : ''}
         <button class="btn btn-secondary btn-block" onclick="document.getElementById('detailModal').innerHTML=''">Close</button>
       </div>
