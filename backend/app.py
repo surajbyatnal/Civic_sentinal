@@ -21,10 +21,11 @@ Endpoints:
 import os
 import sys
 import math
+import json
 import tempfile
 from datetime import datetime, timezone
 import requests
-from flask import Flask, request, jsonify, send_from_directory
+from flask import Flask, request, jsonify, send_from_directory, Response
 from flask_cors import CORS
 from werkzeug.utils import secure_filename
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -93,7 +94,20 @@ def frontend_assets(filename):
 
 @app.route("/api.js")
 def frontend_api_script():
-    return send_from_directory(FRONTEND_DIR, "api.js")
+    api_script_path = os.path.join(FRONTEND_DIR, "api.js")
+    with open(api_script_path, "r", encoding="utf-8") as api_script_file:
+        api_script = api_script_file.read()
+
+    config_script = (
+        "window.CIVIC_SENTINEL_API_KEY = "
+        f"{json.dumps(API_KEY)};\n"
+    )
+    response = Response(
+        config_script + api_script,
+        mimetype="application/javascript",
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @app.route("/style.css")
@@ -130,7 +144,29 @@ def reverse_geocode():
         response.raise_for_status()
         payload = response.json()
     except (requests.RequestException, ValueError):
-        return jsonify({"error": "address service is temporarily unavailable"}), 503
+        try:
+            response = requests.get(
+                "https://photon.komoot.io/reverse",
+                params={"lat": latitude, "lon": longitude},
+                headers={"User-Agent": "CivicSentinel/1.0 civic-issue-reporting-demo"},
+                timeout=8,
+            )
+            response.raise_for_status()
+            payload = response.json()
+            features = payload.get("features", [])
+            address = features[0].get("properties", {}) if features else {}
+            address_parts = [
+                address.get(key)
+                for key in ("name", "street", "housenumber", "postcode", "city", "state", "country")
+                if address.get(key)
+            ]
+            return jsonify({
+                "address": ", ".join(address_parts),
+                "latitude": latitude,
+                "longitude": longitude,
+            })
+        except (requests.RequestException, ValueError):
+            return jsonify({"error": "address service is temporarily unavailable"}), 503
 
     return jsonify({
         "address": payload.get("display_name", ""),
@@ -219,6 +255,7 @@ def submit_complaint():
         image_path=f"/uploads/{filename}",
         issue_type=result["issue_type"],
         ai_description=result["description"],
+        recommended_measures=json.dumps(result["recommended_measures"]),
         confidence=result["confidence"],
         severity=result["severity"],
         bbox_area_ratio=result["bbox_area_ratio"],
@@ -365,9 +402,23 @@ def seed_default_admin():
     print(f"[seed] Admin credentials configured for username: {username}")
 
 
+def ensure_complaints_schema():
+    with db.engine.connect() as connection:
+        columns = {
+            row[1]
+            for row in connection.exec_driver_sql("PRAGMA table_info(complaints)").fetchall()
+        }
+        if "recommended_measures" not in columns:
+            connection.exec_driver_sql(
+                "ALTER TABLE complaints ADD COLUMN recommended_measures TEXT"
+            )
+            connection.commit()
+
+
 if __name__ == "__main__":
     with app.app_context():
         db.create_all()
+        ensure_complaints_schema()
         seed_default_admin()
         print(f"[Civic Sentinel] AI detection mode: {get_mode().upper()}")
         port = int(os.environ.get("PORT", "5000"))

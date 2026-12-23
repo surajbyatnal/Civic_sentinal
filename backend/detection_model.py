@@ -46,6 +46,52 @@ DESCRIPTIONS = {
     },
 }
 
+RECOMMENDED_MEASURES = {
+    "pothole": {
+        "High": [
+            "Immediately barricade the pothole and warn approaching traffic.",
+            "Arrange urgent road inspection and temporary filling.",
+            "Permanently repair the pothole with suitable asphalt and compact the surface.",
+            "Inspect drainage and nearby road damage to prevent recurrence.",
+        ],
+        "Medium": [
+            "Place visible warning signs around the pothole.",
+            "Schedule repair during the next available road-maintenance window.",
+            "Fill and compact the damaged area, then check the surface after repair.",
+        ],
+        "Low": [
+            "Mark the location for routine road inspection.",
+            "Monitor the crack and repair it before it expands.",
+            "Keep the area clear of loose debris.",
+        ],
+    },
+    "garbage": {
+        "High": [
+            "Restrict access to the waste area and warn nearby residents.",
+            "Arrange immediate waste removal with appropriate protective equipment.",
+            "Clean and disinfect the area after collection.",
+            "Inspect for illegal dumping and add frequent collection where required.",
+        ],
+        "Medium": [
+            "Schedule waste collection at the earliest available time.",
+            "Collect and segregate the waste safely.",
+            "Clean the surrounding area and place a suitable bin nearby.",
+        ],
+        "Low": [
+            "Arrange routine litter pickup.",
+            "Remove loose waste and inspect the area for recurring dumping.",
+            "Add or relocate a public waste bin if needed.",
+        ],
+    },
+    "none": {
+        "Low": [
+            "Recheck the image if the civic issue is still visible.",
+            "Provide a clearer photo from a closer angle.",
+            "Submit a manual complaint if the issue is not detected.",
+        ],
+    },
+}
+
 _yolo_model = None
 _mode = "demo"
 
@@ -176,6 +222,8 @@ def detect_issue(image_path):
     severity = compute_severity(class_name, conf, area_ratio)
     desc_table = DESCRIPTIONS.get(class_name, DESCRIPTIONS["none"])
     description = desc_table.get(severity, list(desc_table.values())[0])
+    measures_table = RECOMMENDED_MEASURES.get(class_name, RECOMMENDED_MEASURES["none"])
+    recommended_measures = measures_table.get(severity, measures_table["Low"])
 
     return {
         "issue_type": class_name,
@@ -183,5 +231,6 @@ def detect_issue(image_path):
         "bbox_area_ratio": round(area_ratio, 3),
         "severity": severity,
         "description": description,
+        "recommended_measures": recommended_measures,
         "mode": _mode,
     }
