@@ -12,6 +12,7 @@ complaint, and provides it to municipal administrators for tracking.
 - YOLO-based pothole and garbage detection
 - Demo detection fallback when trained weights are unavailable
 - Automatic Low, Medium, or High severity assignment
+- AI-recommended measures for potholes, garbage, and unclear images
 - Citizen complaint tracking by phone number
 - Municipal admin dashboard with statistics and filters
 - Complaint status, department, and remark management
@@ -49,7 +50,7 @@ CIVICSENTINAL/
 - **Backend:** Python, Flask, Flask-SQLAlchemy, Flask-CORS
 - **Database:** SQLite
 - **AI:** Ultralytics YOLOv11, OpenCV, NumPy
-- **Map/address data:** Leaflet and OpenStreetMap Nominatim
+- **Map/address data:** Leaflet, OpenStreetMap Nominatim, and Photon fallback
 
 ## Requirements
 
@@ -140,11 +141,10 @@ session management, and authorization.
 
 ## API Key
 
-All `/api/*` requests require the `X-API-Key` header. The development defaults
-are synchronized in:
-
-- Backend: `CIVIC_SENTINEL_API_KEY`, default `civic-sentinel-local-key`
-- Frontend: `Frontend/api.js`, `civic-sentinel-local-key`
+All `/api/*` requests require the `X-API-Key` header. Set
+`CIVIC_SENTINEL_API_KEY` in the deployment environment. Flask injects that
+value into `/api.js`, so the frontend automatically uses the same key without
+editing source files.
 
 To set a custom backend key in PowerShell:
 
@@ -153,7 +153,8 @@ $env:CIVIC_SENTINEL_API_KEY="your-long-random-key"
 python app.py
 ```
 
-Also change `API_KEY` in `Frontend/api.js` to the same value.
+The local fallback remains `civic-sentinel-local-key` only when the backend
+environment variable is not set.
 
 ## API Endpoints
 
@@ -215,6 +216,20 @@ can be demonstrated without GPU hardware or trained weights.
 
 The API exposes the active mode as `mode: "real"` or `mode: "demo"` in analysis
 responses and `ai_mode` in dashboard statistics.
+
+The detection response also contains `recommended_measures`, generated locally
+from the detected issue type and severity. This feature does not require an
+external AI API key.
+
+## Exact Location and Address Lookup
+
+The citizen page requests high-accuracy browser GPS and falls back to standard
+location accuracy when high-accuracy GPS is unavailable. It then sends the
+coordinates to the backend for reverse geocoding.
+
+The backend first uses OpenStreetMap Nominatim and falls back to Photon if the
+first address provider is unavailable. Both providers are accessed without a
+third-party API key. Coordinates remain saved even if address lookup fails.
 
 ## Training YOLOv11
 
