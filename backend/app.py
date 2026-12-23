@@ -191,7 +191,8 @@ def analyze_image():
         with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as temporary_file:
             image.save(temporary_file)
             temporary_path = temporary_file.name
-        return jsonify(detect_issue(temporary_path))
+        location_context = request.form.get("address", "").strip()
+        return jsonify(detect_issue(temporary_path, location_context))
     except Exception as exc:
         return jsonify({"error": f"could not analyze image: {exc}"}), 422
     finally:
@@ -240,7 +241,7 @@ def submit_complaint():
     try:
         image.save(save_path)
         # --- Run YOLOv11 (or demo-mode) detection ---
-        result = detect_issue(save_path)
+        result = detect_issue(save_path, address or None)
     except Exception as exc:
         if os.path.exists(save_path):
             os.remove(save_path)
@@ -256,6 +257,7 @@ def submit_complaint():
         issue_type=result["issue_type"],
         ai_description=result["description"],
         recommended_measures=json.dumps(result["recommended_measures"]),
+        measure_source=result["measure_source"],
         confidence=result["confidence"],
         severity=result["severity"],
         bbox_area_ratio=result["bbox_area_ratio"],
@@ -408,19 +410,31 @@ def ensure_complaints_schema():
             row[1]
             for row in connection.exec_driver_sql("PRAGMA table_info(complaints)").fetchall()
         }
-        if "recommended_measures" not in columns:
-            connection.exec_driver_sql(
-                "ALTER TABLE complaints ADD COLUMN recommended_measures TEXT"
-            )
-            connection.commit()
+        additions = {
+            "recommended_measures": "TEXT",
+            "measure_source": "VARCHAR(20)",
+        }
+        for column_name, column_type in additions.items():
+            if column_name not in columns:
+                connection.exec_driver_sql(
+                    f"ALTER TABLE complaints ADD COLUMN {column_name} {column_type}"
+                )
+        connection.commit()
 
 
-if __name__ == "__main__":
+def initialize_application():
     with app.app_context():
         db.create_all()
         ensure_complaints_schema()
         seed_default_admin()
         print(f"[Civic Sentinel] AI detection mode: {get_mode().upper()}")
+
+
+initialize_application()
+
+
+if __name__ == "__main__":
+    with app.app_context():
         port = int(os.environ.get("PORT", "5000"))
         print(f"[Civic Sentinel] Backend running at http://localhost:{port}")
     app.run(debug=True, port=port)

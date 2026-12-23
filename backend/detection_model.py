@@ -23,8 +23,10 @@ application never needs to know which mode is active.
 
 import os
 import random
+import json
 import cv2
 import numpy as np
+import requests
 
 WEIGHTS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "weights", "best.pt")
 CLASS_NAMES = ["pothole", "garbage"]
@@ -91,6 +93,12 @@ RECOMMENDED_MEASURES = {
         ],
     },
 }
+
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+GEMINI_API_URL = (
+    "https://generativelanguage.googleapis.com/v1beta/models/"
+    f"{GEMINI_MODEL}:generateContent"
+)
 
 _yolo_model = None
 _mode = "demo"
@@ -200,7 +208,66 @@ def _run_demo_inference(image_path):
         return "garbage", round(conf, 1), round(min(sat_ratio * 1.4, 0.95), 3)
 
 
-def detect_issue(image_path):
+def _local_recommended_measures(class_name, severity):
+    measures_table = RECOMMENDED_MEASURES.get(class_name, RECOMMENDED_MEASURES["none"])
+    return measures_table.get(severity, measures_table["Low"])
+
+
+def _generate_gemini_measures(class_name, severity, confidence, bbox_area_ratio, location_context):
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        return _local_recommended_measures(class_name, severity), "local"
+
+    prompt = (
+        "You are a civic-maintenance advisor. Return only a JSON array of 3 to 5 "
+        "short, actionable measures. Do not add headings, explanations, or markdown. "
+        "Prioritize public safety, urgency, responsible department action, and "
+        "preventing recurrence. "
+        f"Issue type: {class_name}. Severity: {severity}. "
+        f"Detection confidence: {confidence:.1f}%. "
+        f"Image coverage: {bbox_area_ratio * 100:.1f}%. "
+        f"Location context: {location_context or 'not provided'}."
+    )
+    payload = {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {
+            "temperature": 0.2,
+            "maxOutputTokens": 512,
+            "responseMimeType": "application/json",
+            "responseSchema": {
+                "type": "ARRAY",
+                "items": {"type": "STRING"},
+            },
+        },
+    }
+
+    try:
+        response = requests.post(
+            GEMINI_API_URL,
+            headers={
+                "Content-Type": "application/json",
+                "x-goog-api-key": api_key,
+            },
+            json=payload,
+            timeout=15,
+        )
+        response.raise_for_status()
+        response_payload = response.json()
+        text = response_payload["candidates"][0]["content"]["parts"][0]["text"]
+        measures = json.loads(text)
+        if (
+            not isinstance(measures, list)
+            or not 3 <= len(measures) <= 5
+            or any(not isinstance(measure, str) or not measure.strip() for measure in measures)
+        ):
+            raise ValueError("Gemini returned an invalid measures list")
+        return [measure.strip() for measure in measures], "gemini"
+    except (requests.RequestException, ValueError, KeyError, IndexError, TypeError) as exc:
+        print(f"[Gemini] Could not generate measures, using local fallback. Reason: {exc}")
+        return _local_recommended_measures(class_name, severity), "local"
+
+
+def detect_issue(image_path, location_context=None):
     """
     Main entry point used by the Flask API.
 
@@ -222,8 +289,13 @@ def detect_issue(image_path):
     severity = compute_severity(class_name, conf, area_ratio)
     desc_table = DESCRIPTIONS.get(class_name, DESCRIPTIONS["none"])
     description = desc_table.get(severity, list(desc_table.values())[0])
-    measures_table = RECOMMENDED_MEASURES.get(class_name, RECOMMENDED_MEASURES["none"])
-    recommended_measures = measures_table.get(severity, measures_table["Low"])
+    recommended_measures, measure_source = _generate_gemini_measures(
+        class_name,
+        severity,
+        conf,
+        area_ratio,
+        location_context,
+    )
 
     return {
         "issue_type": class_name,
@@ -232,5 +304,6 @@ def detect_issue(image_path):
         "severity": severity,
         "description": description,
         "recommended_measures": recommended_measures,
+        "measure_source": measure_source,
         "mode": _mode,
     }
