@@ -1,7 +1,7 @@
 // Use the same Flask origin for API and frontend requests.
 const API_BASE = window.location.origin;
-// Keep this value in sync with CIVIC_SENTINEL_API_KEY used by the backend.
-const API_KEY = "civic-sentinel-local-key";
+// The Flask /api.js route injects the backend environment value.
+const API_KEY = window.CIVIC_SENTINEL_API_KEY || "civic-sentinel-local-key";
 
 function apiFetch(path, options = {}) {
 	const headers = new Headers(options.headers || {});

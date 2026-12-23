@@ -220,6 +220,7 @@ function openDetail(c) {
         <p><b>Citizen:</b> ${c.citizen_name} (${c.citizen_phone}) ${c.citizen_email ? '— ' + c.citizen_email : ''}</p>
         <p><b>Location:</b> ${c.latitude.toFixed(5)}, ${c.longitude.toFixed(5)} ${c.address ? '— ' + c.address : ''}</p>
         <p><b>Filed:</b> ${new Date(c.created_at).toLocaleString()}</p>
+        ${Array.isArray(c.recommended_measures) && c.recommended_measures.length ? `<p><b>AI-recommended measures:</b></p><ul style="margin-top:4px;">${c.recommended_measures.map(measure => `<li>${measure}</li>`).join('')}</ul>` : ''}
 
         <label>Status</label>
         <select id="editStatus">
