@@ -127,8 +127,6 @@ The application no longer has hardcoded admin credentials. Before starting it,
 set both environment variables:
 
 ```powershell
-$env:CIVIC_SENTINEL_ADMIN_USERNAME="your-admin-username"
-$env:CIVIC_SENTINEL_ADMIN_PASSWORD="your-long-random-password"
 python app.py
 ```
 
@@ -149,7 +147,6 @@ editing source files.
 To set a custom backend key in PowerShell:
 
 ```powershell
-$env:CIVIC_SENTINEL_API_KEY="your-long-random-key"
 python app.py
 ```
 
